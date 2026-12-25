@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf8f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171a" media="(prefers-color-scheme: dark)">
+<title>Fast reading</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<main id="library">
+  <h1>Library</h1>
+  <input id="search" type="search" placeholder="Search titles" aria-label="Search titles" hidden>
+  <p id="message" role="status"></p>
+  <ul id="books"></ul>
+  <label id="open" class="button" hidden>
+    Open a file from this device
+    <input id="file" type="file">
+  </label>
+</main>
+
+<main id="reader" hidden>
+  <header>
+    <button id="back" aria-label="Back to library">
+      <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 id="title"></h2>
+  </header>
+
+  <div id="stage"><div id="word"><span id="pivot"><span id="left"></span><span id="letter"></span><span id="right"></span></span></div></div>
+
+  <div id="context" aria-label="Current paragraph"></div>
+
+  <footer>
+    <input id="position" type="range" min="0" value="0" aria-label="Position">
+    <p id="status"></p>
+    <div class="controls">
+      <button id="slower" aria-label="Slower">−</button>
+      <button id="previous" aria-label="Previous sentence">
+        <svg viewBox="0 0 24 24"><path d="M18 6l-8 6 8 6zM6 6v12"/></svg>
+      </button>
+      <button id="play" aria-label="Play">
+        <svg viewBox="0 0 24 24"><path id="play-icon" d="M8 5l11 7-11 7z"/></svg>
+      </button>
+      <button id="next" aria-label="Next sentence">
+        <svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM18 6v12"/></svg>
+      </button>
+      <button id="faster" aria-label="Faster">+</button>
+    </div>
+  </footer>
+</main>
+
+</body>
+</html>

@@ -1,0 +1,155 @@
+:root {
+  color-scheme: light dark;
+  --page: #faf8f4;
+  --text: #24221f;
+  --quiet: #6d6860;
+  --line: #ddd8ce;
+  --focus: #c8321f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #16171a;
+    --text: #e6e3dd;
+    --quiet: #98948c;
+    --line: #34363b;
+    --focus: #ff6f5a;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+button, input { font: inherit; color: inherit; }
+button {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation; /* no zoom on quick taps */
+}
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+svg {
+  display: block;
+  width: 28px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+#library {
+  max-width: 40rem;
+  margin: auto;
+  padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem max(2rem, env(safe-area-inset-bottom));
+}
+h1 { font-size: 1.75rem; margin-bottom: 1rem; }
+#search {
+  width: 100%;
+  padding: .7rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+}
+#message:not(:empty) { padding: 1rem 0; color: var(--quiet); }
+#books { padding: 0; margin: .5rem 0 1.5rem; list-style: none; }
+#books li { border-bottom: 1px solid var(--line); }
+#books button { width: 100%; padding: .8rem 0; text-align: left; }
+#books strong { display: block; font-weight: 500; overflow-wrap: anywhere; }
+#books small { color: var(--quiet); }
+.button {
+  display: block;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  text-align: center;
+  cursor: pointer;
+}
+.button input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.button:focus-within { outline: 2px solid var(--focus); }
+
+#reader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 48rem;
+  margin: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#reader header { display: flex; align-items: center; padding-right: 1rem; }
+h2 {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--quiet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#stage {
+  height: 34vh;
+  display: grid;
+  align-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Marks above and below show where to look. */
+#word {
+  --column: 36%;
+  position: relative;
+  height: 6.5rem;
+  border-block: 1px solid var(--line);
+  background:
+    linear-gradient(var(--quiet), var(--quiet)) var(--column) 0 / 2px 12px no-repeat,
+    linear-gradient(var(--quiet), var(--quiet)) var(--column) 100% / 2px 12px no-repeat;
+}
+#pivot {
+  position: absolute;
+  left: var(--column);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 2.5rem;
+  line-height: 1;
+  white-space: pre;
+}
+#letter { color: var(--focus); }
+#left, #right { position: absolute; top: 0; }
+#left { right: 100%; }
+#right { left: 100%; }
+
+#context {
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  padding: .5rem 1.25rem;
+  color: var(--quiet);
+  line-height: 1.7;
+}
+#context .current { color: var(--focus); font-weight: 600; }
+
+footer { padding: .5rem 1.25rem 1rem; }
+#position { width: 100%; height: 32px; accent-color: var(--focus); }
+#status { text-align: center; color: var(--quiet); font-size: .9rem; font-variant-numeric: tabular-nums; }
+.controls { display: flex; justify-content: space-between; align-items: center; margin-top: .5rem; }
+.controls button { width: 56px; height: 56px; font-size: 1.75rem; line-height: 1; }
+#play { border-radius: 50%; background: var(--text); color: var(--page); width: 64px; height: 64px; }
+#play svg { fill: currentColor; }
+
+/* A phone on its side: drop the paragraph, keep the word and controls. */
+@media (max-height: 480px) {
+  #reader { grid-template-rows: auto minmax(0, 1fr) auto; }
+  #stage { height: auto; }
+  #context { display: none; }
+  .controls { margin-top: 0; justify-content: center; gap: 1rem; }
+}

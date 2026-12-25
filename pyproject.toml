@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fast-reading"
+version = "0.1.0"
+description = "Speed-read text in the terminal, one word at a time"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pypdfium2>=4.30",  # PDF text
+    "segno>=1.6",  # QR code for opening the reader on a phone
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+fastread = "fast_reading.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fast_reading = ["web/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
