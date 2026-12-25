@@ -19,6 +19,17 @@ pip install -e .
 ## In the terminal
 
 ```
+fastread
+```
+
+This opens a menu with your library, where you can also open any other file, link a
+folder, or start the phone server. Use ↑ ↓ to choose, ← → to change the speed, Enter to
+open, and Esc to quit. Type to search; accents don't matter, so "zolw" finds "Żółw". Books
+opened from the menu continue where you left off.
+
+To skip the menu:
+
+```
 fastread book.pdf
 fastread notes.md --wpm 450
 fastread book.epub --start 1200
@@ -26,8 +37,8 @@ type book.txt | fastread
 ```
 
 It opens paused: look at the highlighted letter, then press space. Pausing shows the
-paragraph around the current word. When you quit, it prints the word number to
-continue from.
+paragraph around the current word. When you quit a file opened this way, it prints the
+word number to continue from.
 
 | Key | Action |
 | --- | --- |
@@ -38,6 +49,8 @@ continue from.
 | r | back to the start |
 | q, Esc | quit |
 
+The last speed you used is remembered for next time.
+
 Long words and the ends of sentences stay on screen longer. The other words are
 shortened to match, so the text as a whole runs at the speed you set.
 
@@ -46,11 +59,15 @@ file name instead.
 
 ## On your phone
 
-Link a folder of books once, then start the server:
+```
+fastread serve
+```
+
+This serves the project's `books` folder, if there is one, plus any folders you link. You
+only need to link a folder once:
 
 ```
 fastread link D:\Books
-fastread serve
 ```
 
 Scan the QR code with a phone on the same Wi-Fi. Subfolders are included. New books show
@@ -69,6 +86,7 @@ kept.
 | `fastread unlink FOLDER` | remove it again (files are not touched) |
 | `fastread library` | list folders and books |
 | `fastread serve FOLDER` | also include a folder, just this once |
+| `fastread serve --wpm 450` | set the phone's speed when it opens the link; you can still change it there |
 | `fastread serve --port 9000` | use another port (default 8765) |
 
 **If the page doesn't load:** Windows asks about network access the first time; allow it
@@ -79,7 +97,7 @@ Browsers only let HTTPS pages keep the screen on. Reading pauses and keeps your 
 
 **Security:** the link contains a key, and nothing in the library can be read without it.
 The connection is not encrypted, so use it on networks you trust, and don't forward the
-port to the internet. To replace the key, delete it from `%APPDATA%\fastread\config.json`
+port to the internet. To replace the key, delete its value from `%APPDATA%\fastread\config.json`
 (`~/.config/fastread/config.json` on Linux and macOS) and restart the server.
 
 ## API

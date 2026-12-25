@@ -4,7 +4,11 @@ from itertools import accumulate
 
 from fast_reading.text import Word
 
-MIN_WPM, MAX_WPM, WPM_STEP = 50, 1500, 25
+MIN_WPM, MAX_WPM, WPM_STEP, DEFAULT_WPM = 50, 1500, 25, 300
+
+
+def change_wpm(wpm: int, steps: int) -> int:
+    return max(MIN_WPM, min(wpm + steps * WPM_STEP, MAX_WPM))
 
 
 class Player:
@@ -74,9 +78,9 @@ class Player:
                 self.seek(0)
             self.playing = not self.playing
         elif key in ("up", "+", "="):
-            self.wpm = min(self.wpm + WPM_STEP, MAX_WPM)
+            self.wpm = change_wpm(self.wpm, 1)
         elif key in ("down", "-"):
-            self.wpm = max(self.wpm - WPM_STEP, MIN_WPM)
+            self.wpm = change_wpm(self.wpm, -1)
         elif key == "left":
             self.previous_sentence()
         elif key == "right":

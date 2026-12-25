@@ -9,6 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fast_reading.convert import SUPPORTED
+from fast_reading.player import DEFAULT_WPM
+
+# The project's own "books" folder is always part of the library, if it exists.
+DEFAULT_FOLDER = Path(__file__).resolve().parents[2] / "books"
 
 
 @dataclass(frozen=True)
@@ -35,10 +39,24 @@ class Settings:
             saved = {}
         self.folders = [Path(folder) for folder in saved.get("folders", [])]
         self.key: str = saved.get("key") or ""
+        self.wpm: int = saved.get("wpm") or DEFAULT_WPM
+        # Path -> [words read, words in total], the most recently read last.
+        self.positions: dict[str, list[int]] = saved.get("positions", {})
+
+    @property
+    def library(self) -> list[Path]:
+        """All folders to look for books in."""
+        default = [DEFAULT_FOLDER] if DEFAULT_FOLDER.is_dir() else []
+        return list(dict.fromkeys(default + self.folders))
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        content = {"folders": [str(folder) for folder in self.folders], "key": self.key}
+        content = {
+            "folders": [str(folder) for folder in self.folders],
+            "key": self.key,
+            "wpm": self.wpm,
+            "positions": self.positions,
+        }
         self.path.write_text(json.dumps(content, indent=2, ensure_ascii=False), "utf-8")
 
     def access_key(self) -> str:
@@ -47,6 +65,29 @@ class Settings:
             self.key = secrets.token_urlsafe(12)
             self.save()
         return self.key
+
+    def save_wpm(self, wpm: int) -> None:
+        if wpm != self.wpm:
+            self.wpm = wpm
+            self.save()
+
+    def save_position(self, path: Path, read: int, total: int) -> None:
+        self.positions.pop(str(path), None)
+        self.positions[str(path)] = [read, total]
+        self.save()
+
+    def position(self, path: Path) -> int:
+        """The word to continue from; a finished book starts over."""
+        read, total = self.positions.get(str(path), (0, 1))
+        return read if read < total else 0
+
+    def percent_read(self, path: Path) -> int:
+        read, total = self.positions.get(str(path), (0, 1))
+        return -(-100 * read // total)  # rounded up, so a started book never shows 0
+
+    @property
+    def last_read(self) -> str | None:
+        return next(reversed(self.positions), None)
 
 
 def _default_path() -> Path:

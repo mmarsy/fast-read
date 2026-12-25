@@ -8,6 +8,7 @@ from fast_reading.library import Settings, scan
 def config(tmp_path, monkeypatch):
     path = tmp_path / "config" / "config.json"
     monkeypatch.setenv("FASTREAD_CONFIG", str(path))
+    monkeypatch.setattr("fast_reading.library.DEFAULT_FOLDER", tmp_path / "default")
     return path
 
 
@@ -48,3 +49,28 @@ def test_key_is_kept(folder):
     key = Settings().access_key()
     main(["link", str(folder)])
     assert len(key) >= 16 and Settings().access_key() == key
+
+
+def test_default_folder_is_always_included(tmp_path, folder):
+    assert Settings().library == []
+    default = tmp_path / "default"
+    default.mkdir()
+    main(["link", str(folder)])
+    main(["link", str(default)])
+    assert Settings().library == [default, folder.resolve()]
+
+
+def test_progress(folder):
+    book = folder / "b.txt"
+    assert (Settings().position(book), Settings().percent_read(book), Settings().last_read) == (0, 0, None)
+    Settings().save_position(book, 1, 1000)
+    assert (Settings().position(book), Settings().percent_read(book)) == (1, 1)
+    Settings().save_position(book, 1000, 1000)
+    assert (Settings().position(book), Settings().percent_read(book)) == (0, 100)
+    assert Settings().last_read == str(book)
+
+
+def test_speed_is_remembered():
+    assert Settings().wpm == 300
+    Settings().save_wpm(425)
+    assert Settings().wpm == 425

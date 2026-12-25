@@ -7,8 +7,16 @@ const PLAY = "M8 5l11 7-11 7z", PAUSE = "M8 5v14M16 5v14";
 
 // The key stays in the address after "#", which browsers don't send to the server,
 // so a bookmark or home-screen icon keeps working.
-const key = new URLSearchParams(location.hash.slice(1)).get("key") || localStorage.getItem("key") || "";
+const link = new URLSearchParams(location.hash.slice(1));
+const key = link.get("key") || localStorage.getItem("key") || "";
 if (key) localStorage.setItem("key", key);
+
+// A speed in the link applies once; after that the phone's own setting counts.
+if (Number(link.get("wpm"))) {
+  localStorage.setItem("wpm", Math.max(MIN_WPM, Math.min(Number(link.get("wpm")), MAX_WPM)));
+  link.delete("wpm");
+  history.replaceState(null, "", "#" + link);
+}
 
 let books = [];
 let book = null; // the open document, plus its id and elapsed weights

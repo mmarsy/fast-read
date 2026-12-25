@@ -6,21 +6,36 @@ from pathlib import Path
 
 import segno
 
-from fast_reading.library import Settings, scan
+from fast_reading.library import DEFAULT_FOLDER, Settings, scan
+from fast_reading.player import MAX_WPM, MIN_WPM
 from fast_reading.server import Server, lan_addresses
+
+
+def wpm_argument(value: str) -> int:
+    number = int(value)
+    if not MIN_WPM <= number <= MAX_WPM:
+        raise argparse.ArgumentTypeError(f"must be between {MIN_WPM} and {MAX_WPM}")
+    return number
+
+
+def link_folder(folder: Path) -> str:
+    """Add a folder to the library; raise ValueError if there is no such folder."""
+    if not folder.is_dir():
+        raise ValueError(f"{folder} is not a folder")
+    settings = Settings()
+    if folder not in settings.library:
+        settings.folders.append(folder)
+        settings.save()
+    return f"Linked {folder} ({_count(folder)})."
 
 
 def link(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="fastread link", description="Add a folder of books to the library.")
     parser.add_argument("folder", type=Path)
-    folder = parser.parse_args(argv).folder.expanduser().resolve()
-    if not folder.is_dir():
-        parser.error(f"{folder} is not a folder")
-    settings = Settings()
-    if folder not in settings.folders:
-        settings.folders.append(folder)
-        settings.save()
-    print(f"Linked {folder} ({_count(folder)}).")
+    try:
+        print(link_folder(parser.parse_args(argv).folder.expanduser().resolve()))
+    except ValueError as error:
+        parser.error(str(error))
     print("Run `fastread serve` to read on your phone.")
     return 0
 
@@ -33,7 +48,8 @@ def unlink(argv: list[str]) -> int:
     folder = parser.parse_args(argv).folder.expanduser().resolve()
     settings = Settings()
     if folder not in settings.folders:
-        parser.error(f"{folder} is not linked")
+        always = folder == DEFAULT_FOLDER
+        parser.error(f"{folder} is " + ("always part of the library" if always else "not linked"))
     settings.folders.remove(folder)
     settings.save()
     print(f"Unlinked {folder}. Its files were not touched.")
@@ -42,7 +58,7 @@ def unlink(argv: list[str]) -> int:
 
 def library(argv: list[str]) -> int:
     argparse.ArgumentParser(prog="fastread library", description="List the linked folders and their books.").parse_args(argv)
-    folders = Settings().folders
+    folders = Settings().library
     if not folders:
         print("No folders linked yet. Add one with `fastread link FOLDER`.")
     for folder in folders:
@@ -58,6 +74,7 @@ def serve(argv: list[str]) -> int:
     )
     parser.add_argument("folders", nargs="*", type=Path, help="more folders to include, for this run only")
     parser.add_argument("-p", "--port", type=int, default=8765, help="default: 8765")
+    parser.add_argument("-w", "--wpm", type=wpm_argument, help="set the phone's reading speed when it opens the link")
     parser.add_argument("--host", default="0.0.0.0", help="address to listen on (default: the whole network)")
     args = parser.parse_args(argv)
 
@@ -68,12 +85,13 @@ def serve(argv: list[str]) -> int:
     key = Settings().access_key()
     try:
         # Settings are read again on each scan, so `link` works while the server runs.
-        server = Server((args.host, args.port), key, lambda: Settings().folders + extra)
+        server = Server((args.host, args.port), key, lambda: Settings().library + extra)
     except (OSError, OverflowError) as error:
         parser.error(f"cannot use {args.host}:{args.port} ({error}); try another --port")
 
     addresses = [args.host] if args.host != "0.0.0.0" else lan_addresses() or ["127.0.0.1"]
-    urls = [f"http://{address}:{server.server_port}/#key={key}" for address in addresses]
+    speed = f"&wpm={args.wpm}" if args.wpm else ""
+    urls = [f"http://{address}:{server.server_port}/#key={key}{speed}" for address in addresses]
     books = len(server.books())
     if sys.stdout.isatty():
         print(qr(urls[0]))
