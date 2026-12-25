@@ -4,12 +4,12 @@ import unicodedata
 from pathlib import Path
 
 from fast_reading.commands import link_folder, serve
-from fast_reading.convert import ConvertError, convert_file
+from fast_reading.convert import ConvertError
+from fast_reading.document import load_file
 from fast_reading.library import Book, Settings, scan
 from fast_reading.playback import IDLE, play
 from fast_reading.player import Player, change_wpm
 from fast_reading.terminal import Terminal
-from fast_reading.text import parse
 from fast_reading.view import BOLD, DIM, FOCUS, RESET
 
 PHONE, OPEN, LINK = "Read on your phone", "Open a file…", "Link a folder of books…"
@@ -159,19 +159,20 @@ def _read(terminal: Terminal, path: Path, wpm: int) -> tuple[int, str]:
     """Read a file from where it was left; return the final speed and any problem."""
     terminal.draw(["", f"  Opening {path.stem}…"[: terminal.size()[0] - 1]])
     try:
-        words = parse(convert_file(path))
+        document = load_file(path)
     except OSError as error:
         return wpm, f"Can't open {path.name}: {error.strerror}"
     except ConvertError as error:
         return wpm, f"Can't open {path.name}: {error}"
-    if not words:
+    if not document.words:
         return wpm, f"Can't open {path.name}: there is no text to read"
-    player = Player(words, wpm, Settings().position(path))
+    player = Player(document, wpm, Settings().position(path))
+    total = len(document.words)
     try:
         play(player, terminal)
     finally:  # also when stopped with Ctrl+C
         settings = Settings()
-        settings.save_position(path, len(words) if player.finished else player.index, len(words))
+        settings.save_position(path, total if player.finished else player.index, total)
         settings.save_wpm(player.wpm)
     return player.wpm, ""
 

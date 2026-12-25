@@ -89,19 +89,19 @@ def serve(argv: list[str]) -> int:
     except (OSError, OverflowError) as error:
         parser.error(f"cannot use {args.host}:{args.port} ({error}); try another --port")
 
-    addresses = [args.host] if args.host != "0.0.0.0" else lan_addresses() or ["127.0.0.1"]
-    speed = f"&wpm={args.wpm}" if args.wpm else ""
-    urls = [f"http://{address}:{server.server_port}/#key={key}{speed}" for address in addresses]
-    books = len(server.books())
-    if sys.stdout.isatty():
-        print(qr(urls[0]))
-    print(f"Serving {_plural(books)}. On your phone, scan the code or open:\n\n  {urls[0]}\n")
-    if len(urls) > 1:
-        print("If that doesn't load, try:", *urls[1:], sep="\n  ", end="\n\n")
-    if not books:
-        print("The library is empty. Add books with `fastread link FOLDER`.\n")
-    print("Anyone with this link can read your library. Press Ctrl+C to stop.", flush=True)
     try:
+        addresses = [args.host] if args.host != "0.0.0.0" else lan_addresses() or ["127.0.0.1"]
+        speed = f"&wpm={args.wpm}" if args.wpm else ""
+        urls = [f"http://{address}:{server.server_port}/#key={key}{speed}" for address in addresses]
+        books = len(server.books())
+        if sys.stdout.isatty():
+            print(qr(urls[0]))
+        print(f"Serving {_plural(books)}. On your phone, scan the code or open:\n\n  {urls[0]}\n")
+        if len(urls) > 1:
+            print("If that doesn't load, try:", *urls[1:], sep="\n  ", end="\n\n")
+        if not books:
+            print("The library is empty. Add books with `fastread link FOLDER`.\n")
+        print("Anyone with this link can read your library. Press Ctrl+C to stop.", flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         print("Stopped.")

@@ -23,11 +23,37 @@
 </main>
 
 <main id="reader" hidden>
+<aside id="contents" aria-label="Contents">
+  <div class="heading">
+    <h3>Contents</h3>
+    <button id="close" aria-label="Close contents">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <form id="go">
+    <label for="page">Page</label>
+    <input id="page" inputmode="numeric" autocomplete="off">
+    <span id="page-count"></span>
+    <button>Go</button>
+  </form>
+  <button id="undo" class="button" hidden></button>
+  <p id="no-chapters" hidden>No chapters found in this file. You can still move by page.</p>
+  <ol id="chapters"></ol>
+</aside>
+<div id="backdrop"></div>
+
+<div id="pane">
   <header>
     <button id="back" aria-label="Back to library">
       <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
-    <h2 id="title"></h2>
+    <div>
+      <h2 id="title"></h2>
+      <p id="chapter-title"></p>
+    </div>
+    <button id="show-contents" aria-label="Contents and pages">
+      <svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+    </button>
   </header>
 
   <div id="stage"><div id="word"><span id="pivot"><span id="left"></span><span id="letter"></span><span id="right"></span></span></div></div>
@@ -37,6 +63,18 @@
   <footer>
     <input id="position" type="range" min="0" value="0" aria-label="Position">
     <p id="status"></p>
+    <div class="jumps">
+      <div id="chapter-jumps">
+        <button id="previous-chapter" aria-label="Previous chapter"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span id="chapter-label"></span>
+        <button id="next-chapter" aria-label="Next chapter"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div>
+        <button id="previous-page" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <span id="page-label"></span>
+        <button id="next-page" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+    </div>
     <div class="controls">
       <button id="slower" aria-label="Slower">−</button>
       <button id="previous" aria-label="Previous sentence">
@@ -51,6 +89,7 @@
       <button id="faster" aria-label="Faster">+</button>
     </div>
   </footer>
+</div>
 </main>
 
 </body>

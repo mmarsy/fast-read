@@ -3,8 +3,25 @@ import zipfile
 
 import pytest
 
-from fast_reading.convert import ConvertError, convert, join_pages
-from fast_reading.text import parse
+from fast_reading import convert as converter
+from fast_reading.convert import ConvertError
+from fast_reading.document import load
+from fast_reading.text import MARK, parse, parse_marked
+
+
+def convert(data, name=""):
+    return converter.convert(data, name).text.replace(MARK, "")
+
+
+def join_pages(pages):
+    text = converter.join_pages(pages)
+    assert text.count(MARK) == len(pages)
+    return text.replace(MARK, "")
+
+
+def chapters(data, name):
+    document = load(data, name)
+    return [(c.title, c.level, document.words[c.start].text) for c in document.chapters]
 
 
 def paragraphs(text):
@@ -116,3 +133,71 @@ def test_docx():
 def test_unsupported_binary():
     with pytest.raises(ConvertError, match="not supported"):
         convert(b"MZ\0\0", "x.exe")
+
+
+NCX = """<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>
+<navPoint><navLabel><text>Animals</text></navLabel><content src="text/one%201.xhtml"/>
+  <navPoint><navLabel><text>Bold
+ part</text></navLabel><content src="text/one%201.xhtml#bold"/></navPoint></navPoint>
+<navPoint><navLabel><text>Last</text></navLabel><content src="text/two.xhtml#missing"/></navPoint>
+</navMap><pageList><pageTarget><navLabel><text>9</text></navLabel><content src="text/two.xhtml"/></pageTarget></pageList></ncx>"""
+NAV = """<html><body><nav epub:type="landmarks"><ol><li><a href="text/two.xhtml">No</a></li></ol></nav>
+<nav epub:type="toc"><ol><li><a href="text/one%201.xhtml">Animals</a><ol>
+<li><a href="text/one%201.xhtml#bold">Bold <i>part</i></a></li></ol></li>
+<li><a href="text/two.xhtml#missing">Last</a></li></ol></nav></body></html>"""
+CONTENTS = [("Animals", 0, "Żółw"), ("Bold part", 1, "bold."), ("Last", 0, "Second.")]
+
+
+def with_contents(item, **files):
+    opf = (
+        '<package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+        f'{item}<item id="b" href="text/two.xhtml"/><item id="a" href="text/one%201.xhtml"/></manifest>'
+        '<spine><itemref idref="a"/><itemref idref="b"/></spine></package>'
+    )
+    one = '<body><h1>Żółw</h1><p>First <b id="bold">bo</b>ld.</p></body>'
+    return make_epub(**{"OEBPS/book.opf": opf, "OEBPS/text/one 1.xhtml": one}, **files)
+
+
+def test_epub_contents():
+    old = with_contents('<item id="n" media-type="application/x-dtbncx+xml" href="toc.ncx"/>', **{"OEBPS/toc.ncx": NCX})
+    new = with_contents('<item id="n" properties="nav" href="nav.xhtml"/>', **{"OEBPS/nav.xhtml": NAV})
+    broken = with_contents(
+        '<item id="m" media-type="application/x-dtbncx+xml" href="toc.ncx"/>'
+        '<item id="n" properties="nav" href="nav.xhtml"/>',
+        **{"OEBPS/toc.ncx": "<ncx>", "OEBPS/nav.xhtml": NAV},
+    )
+    for book in (old, new, broken):
+        assert chapters(book, "x.epub") == CONTENTS
+
+
+def test_epub_without_contents_uses_headings():
+    assert chapters(make_epub(), "x.epub") == [("Żółw", 0, "Żółw")]
+
+
+def test_html_headings():
+    html = "<p>Intro</p><h1>A <i>b</i><br>c</h1><p>x</p><h2>D</h2><p>y</p><h5>no</h5><h1></h1>"
+    assert chapters(html.encode(), "x.html") == [("Start", 0, "Intro"), ("A b c", 0, "A"), ("D", 1, "D")]
+
+
+def test_markdown_headings():
+    text = "# One **bold**\n\ntext\n```\n# comment\n```\n## Two ##\nmore"
+    assert chapters(text.encode(), "x.md") == [("One bold", 0, "One"), ("Two", 1, "Two")]
+
+
+def test_docx_headings():
+    space = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    styles = f'<w:styles {space}><w:style w:styleId="Nagwek1"><w:name w:val="heading 1"/></w:style></w:styles>'
+    document = (
+        f'<w:document {space}><w:body><w:p><w:pPr><w:pStyle w:val="Nagwek1"/></w:pPr>'
+        "<w:r><w:t>Pierwszy</w:t></w:r><w:r><w:t> rozdział</w:t></w:r></w:p>"
+        '<w:p><w:pPr><w:pStyle w:val="Tekst"/></w:pPr><w:r><w:t>Tekst.</w:t></w:r></w:p></w:body></w:document>'
+    )
+    book = make_zip({"word/document.xml": document, "word/styles.xml": styles})
+    assert chapters(book, "x.docx") == [("Pierwszy rozdział", 0, "Pierwszy")]
+
+
+def test_pages_keep_their_numbers():
+    text = converter.join_pages(["one won-", "", "derful two.", ""])
+    words, starts = parse_marked(text)
+    assert [w.text for w in words] == ["one", "wonderful", "two."]
+    assert starts == [0, 1, 1, 3]

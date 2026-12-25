@@ -6,6 +6,10 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+# Stands in the text where a page or chapter begins. Unicode reserves this code point
+# for such internal use; `parse_marked` reports where the marks were.
+MARK = "\ufdd0"
+
 MAX_WORD = 24  # longer tokens (URLs, mostly) are shown in pieces
 LONG_WORD = 8
 
@@ -29,6 +33,10 @@ class Word:
 
 def decode(data: bytes) -> str:
     """Decode bytes as UTF-8/UTF-16 (by BOM), else the system's legacy encoding."""
+    return _decode(data).replace(MARK, "")
+
+
+def _decode(data: bytes) -> str:
     if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         return data.decode("utf-16", errors="replace")
     try:
@@ -51,11 +59,14 @@ def strip_markdown(text: str) -> str:
     return re.sub(r"`([^`\n]+)`", r"\1", text)
 
 
-def _tokens(paragraph: str) -> list[str]:
+def _tokens(paragraph: str) -> tuple[list[str], list[int]]:
+    """The words of a paragraph, and which of them each mark comes before."""
     # "one—two" is two words to a reader.
     paragraph = re.sub(r"(\w)—(\w)", r"\1— \2", paragraph)
     result: list[str] = []
+    marks: list[int] = []
     for raw in paragraph.split():
+        marks += [len(result)] * raw.count(MARK)
         # Also drops escape sequences, which must never reach the terminal.
         token = "".join(c for c in raw if c.isprintable())
         if not token:
@@ -67,7 +78,7 @@ def _tokens(paragraph: str) -> list[str]:
                 result[-1] += " " + token  # keep a lone dash with its word
                 continue
         result += [token[i : i + MAX_WORD] for i in range(0, len(token), MAX_WORD)]
-    return result
+    return result, marks
 
 
 def _ends_sentence(token: str, following: str | None) -> bool:
@@ -95,11 +106,18 @@ def _weight(token: str, ends_sentence: bool, ends_paragraph: bool) -> float:
 
 
 def parse(text: str) -> list[Word]:
+    return parse_marked(text)[0]
+
+
+def parse_marked(text: str) -> tuple[list[Word], list[int]]:
+    """The words, and for each MARK in the text the index of the word it comes before."""
     text = unicodedata.normalize("NFC", text.replace("\r\n", "\n"))
     words: list[Word] = []
+    marks: list[int] = []
     number = 0
     for paragraph in re.split(r"\n\s*\n", text):
-        tokens = _tokens(paragraph)
+        tokens, positions = _tokens(paragraph)
+        marks += [len(words) + position for position in positions]
         starts = True
         for token, following in zip(tokens, [*tokens[1:], None]):
             ends = _ends_sentence(token, following)
@@ -107,7 +125,7 @@ def parse(text: str) -> list[Word]:
             words.append(Word(token, weight, number, starts))
             starts = ends
         number += bool(tokens)
-    return words
+    return words, marks
 
 
 def focus_index(token: str) -> int:

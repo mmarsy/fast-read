@@ -46,8 +46,17 @@ word number to continue from.
 | ↑ ↓ | 25 wpm faster / slower |
 | ← → | previous / next sentence |
 | , . | back / forward one word |
-| r | back to the start |
+| n p | next / previous chapter |
+| PgDn PgUp | next / previous page |
+| g | go to a page (`120`) or a point in the text (`40%`) |
+| c | choose from the contents: ↑ ↓, then Enter |
+| b | back to where you were before jumping; again to return |
+| r, Home | back to the start |
 | q, Esc | quit |
+
+To skip title pages and a printed table of contents, press `n` until you reach the first
+chapter, or pick it with `c`. In windows at least 72 columns wide and 14 lines high, a
+sidebar shows the chapters, where you are, and (from 22 lines) these keys.
 
 The last speed you used is remembered for next time.
 
@@ -76,6 +85,10 @@ up the next time you open the library page.
 Tap the word to play or pause, and use the buttons to change speed or skip by sentence.
 While paused, tap any word in the paragraph to jump to it, or drag the slider. Your place
 in each book is remembered on the phone.
+
+The arrows above the play button skip by chapter and by page. The list button at the top
+right opens the contents, where you can pick a chapter, type a page number, or go back to
+where you were before jumping. On a tablet or computer the contents stay open at the side.
 
 You can also open a file stored on the phone; it is converted on the computer and not
 kept.
@@ -117,11 +130,17 @@ curl -H "Authorization: Bearer KEY" http://COMPUTER:8765/api/books
 A converted book has a `title` and parallel lists with one entry per word: `words`,
 `weights` (relative display time), `focus` (index of the highlighted letter) and
 `paragraphs` (paragraph number). `sentences` lists the word indexes where sentences
-start. Errors come back as `{"error": "..."}`.
+start, `pages` lists where pages start, and `chapters` has the `title`, `level` (0 is the
+top) and `start` of each chapter. Errors come back as `{"error": "..."}`.
 
 ## Conversion limits
 
 - Scanned PDFs need OCR first; copy-protected files can't be read.
+- Chapters come from an EPUB's contents, a PDF's bookmarks, or the headings in DOCX, HTML
+  and Markdown. In other files, short lines such as "Chapter 3" are used, so some files
+  have none.
+- PDFs keep their own pages, counted from the first page of the file, so the numbers can
+  differ from the printed ones. Other files are split into pages of about 300 words.
 - PDFs don't mark paragraphs, so these are worked out from line lengths. Page numbers and
   repeated headers are removed. Tables and formulas come out jumbled.
 

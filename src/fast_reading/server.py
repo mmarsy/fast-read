@@ -13,9 +13,10 @@ from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
-from fast_reading.convert import ConvertError, convert, convert_file
+from fast_reading.convert import ConvertError
+from fast_reading.document import Document, load, load_file
 from fast_reading.library import Book, scan
-from fast_reading.text import focus_index, parse
+from fast_reading.text import focus_index
 
 MAX_UPLOAD = 100 * 1024 * 1024
 STATIC = {
@@ -31,9 +32,9 @@ class ApiError(Exception):
         self.status = status
 
 
-def document(title: str, text: str) -> dict:
-    """What a client needs for playback. The lists run parallel, one entry per word."""
-    words = parse(text)
+def playable(title: str, document: Document) -> dict:
+    """What a client needs for playback. Positions are word indexes."""
+    words = document.words
     if not words:
         raise ConvertError("there is no text to read")
     return {
@@ -43,6 +44,8 @@ def document(title: str, text: str) -> dict:
         "focus": [focus_index(w.text) for w in words],
         "paragraphs": [w.paragraph for w in words],
         "sentences": [i for i, w in enumerate(words) if w.starts_sentence],
+        "chapters": [{"title": c.title, "level": c.level, "start": c.start} for c in document.chapters],
+        "pages": document.pages,
     }
 
 
@@ -52,7 +55,7 @@ def _pack(content: object) -> bytes:
 
 @lru_cache(maxsize=8)
 def _packed_book(path: Path, modified: int, size: int) -> bytes:
-    return _pack(document(path.stem, convert_file(path)))
+    return _pack(playable(path.stem, load_file(path)))
 
 
 class Server(ThreadingHTTPServer):
@@ -129,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(413, f"files can be up to {MAX_UPLOAD // 1024**2} MB")
         name = parse_qs(url.query).get("name", ["Untitled"])[0]
         data = self.rfile.read(int(length))
-        return _pack(document(Path(name).stem, convert(data, name)))
+        return _pack(playable(Path(name).stem, load(data, name)))
 
     def _api(self, respond: Callable[[], bytes]) -> None:
         try:

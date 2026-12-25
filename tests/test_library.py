@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from fast_reading.cli import main
@@ -74,3 +76,13 @@ def test_speed_is_remembered():
     assert Settings().wpm == 300
     Settings().save_wpm(425)
     assert Settings().wpm == 425
+
+
+def test_stopping_the_server_while_it_starts(monkeypatch, capsys):
+    def interrupted():
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("fast_reading.commands.lan_addresses", interrupted)
+    monkeypatch.setattr("fast_reading.commands.Server", lambda *_: SimpleNamespace(server_close=lambda: None))
+    assert main(["serve"]) == 0
+    assert "Stopped." in capsys.readouterr().out

@@ -16,8 +16,15 @@ else:
     import termios
     import tty
 
-ARROWS_WINDOWS = {"H": "up", "P": "down", "K": "left", "M": "right"}
-ARROWS_POSIX = {b"A": "up", b"B": "down", b"D": "left", b"C": "right"}
+KEYS_WINDOWS = {
+    "H": "up", "P": "down", "K": "left", "M": "right",
+    "I": "page up", "Q": "page down", "G": "home", "O": "end",
+}  # fmt: skip
+KEYS_POSIX = {
+    b"A": "up", b"B": "down", b"D": "left", b"C": "right",
+    b"5~": "page up", b"6~": "page down",
+    b"H": "home", b"1~": "home", b"F": "end", b"4~": "end",
+}  # fmt: skip
 
 
 class Terminal:
@@ -73,7 +80,7 @@ class Terminal:
         sys.stdout.flush()
 
     def read_key(self, timeout: float) -> str | None:
-        """Wait up to `timeout` seconds; return a character, an arrow name, or None."""
+        """Wait up to `timeout` seconds; return a character, a key name, or None."""
         return self._read_windows(timeout) if WINDOWS else self._read_posix(timeout)
 
     def _read_windows(self, timeout: float) -> str | None:
@@ -85,7 +92,7 @@ class Terminal:
             time.sleep(min(left, 0.01))
         key = msvcrt.getwch()
         if key in ("\x00", "\xe0"):
-            return ARROWS_WINDOWS.get(msvcrt.getwch(), "")
+            return KEYS_WINDOWS.get(msvcrt.getwch(), "")
         return key.lower()
 
     def _read_posix(self, timeout: float) -> str | None:
@@ -97,8 +104,9 @@ class Terminal:
         if key == b"\x1b" and select.select([self._fd], [], [], 0.02)[0]:
             if os.read(self._fd, 1) not in (b"[", b"O"):
                 return ""
-            final = os.read(self._fd, 1)
-            while final and not 0x40 <= final[0] <= 0x7E:  # skip parameters
+            sequence = final = os.read(self._fd, 1)
+            while final and not 0x40 <= final[0] <= 0x7E:
                 final = os.read(self._fd, 1)
-            return ARROWS_POSIX.get(final, "")
+                sequence += final
+            return KEYS_POSIX.get(sequence, "")
         return key.decode("latin-1").lower()

@@ -49,6 +49,7 @@ def test_read_a_book(call):
     assert book["title"] == "Żaba"
     assert book["words"] == ["One", "two.", "Three!"]
     assert book["sentences"] == [0, 2]
+    assert book["pages"] == [0] and book["chapters"] == []
     assert len(book["weights"]) == len(book["focus"]) == len(book["paragraphs"]) == 3
 
 
@@ -77,6 +78,7 @@ def test_only_known_paths(call, path):
 def test_convert_upload(call):
     status, book = call("/api/convert?name=%C5%BB.md", "POST", "# Hi **there**".encode())
     assert status == 200 and book["title"] == "Ż" and book["words"] == ["Hi", "there"]
+    assert book["chapters"] == [{"title": "Hi there", "level": 0, "start": 0}]
     status, body = call("/api/convert?name=x.pdf", "POST", b"%PDF-nonsense")
     assert status == 422 and "damaged" in body["error"]
 

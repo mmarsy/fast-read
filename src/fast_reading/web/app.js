@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const MIN_WPM = 50, MAX_WPM = 1500, WPM_STEP = 25;
 const CONTEXT_WORDS = 150;
+const NEAR = 5; // words into a chapter or page where "previous" means the one before it
 const PLAY = "M8 5l11 7-11 7z", PAUSE = "M8 5v14M16 5v14";
 
 // The key stays in the address after "#", which browsers don't send to the server,
@@ -23,6 +24,8 @@ let book = null; // the open document, plus its id and elapsed weights
 let index = 0;
 let wpm = Number(localStorage.getItem("wpm")) || 300;
 let playing = false;
+let beforeJump = null; // where "Back to page …" returns to
+let landed = null; // where the last jump ended
 let due = 0; // when the next word should appear
 let request = 0; // the latest book request; older answers are ignored
 let wakeLock = null;
@@ -108,6 +111,9 @@ async function open(id, title, load) {
   const [saved] = JSON.parse(localStorage.getItem(progressKey(id)) || "[0]");
   index = Math.min(saved, book.words.length - 1);
 
+  beforeJump = landed = null;
+  book.chapterStarts = book.chapters.map((chapter) => chapter.start);
+  listChapters();
   $("title").textContent = book.title;
   $("position").max = book.words.length - 1;
   $("library").hidden = true;
@@ -163,6 +169,48 @@ function seek(to) {
   draw();
 }
 
+/** Seek further away, remembering the place so it can be returned to. */
+function jump(to) {
+  if (index !== landed) beforeJump = index; // several jumps in a row count as one
+  landed = Math.max(0, Math.min(to, book.words.length - 1));
+  seek(to);
+}
+
+function jumpBack() {
+  if (beforeJump === null) return;
+  const target = beforeJump;
+  beforeJump = index;
+  landed = target;
+  seek(target);
+}
+
+/** The last of the ascending `starts` that is at or before a word; -1 if none is. */
+function current(starts, word = index) {
+  let low = 0, high = starts.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (starts[middle] <= word) low = middle + 1; else high = middle;
+  }
+  return low - 1;
+}
+
+function jumpNext(starts) {
+  const next = starts[current(starts) + 1];
+  if (next !== undefined && next < book.words.length) jump(next);
+}
+
+/** To the start of the current one, or of the one before when already there. */
+function jumpPrevious(starts) {
+  let at = current(starts);
+  if (at >= 0 && index - starts[at] <= NEAR) at = current(starts, starts[at] - 1);
+  jump(starts[at] ?? 0);
+}
+
+const nextChapter = () => jumpNext(book.chapterStarts);
+const previousChapter = () => jumpPrevious(book.chapterStarts);
+const nextPage = () => jumpNext(book.pages);
+const previousPage = () => jumpPrevious(book.pages);
+
 function previousSentence() {
   const starts = book.sentences.filter((start) => start <= index);
   // Just into a sentence, "back" means the one before; otherwise replay this one.
@@ -182,6 +230,62 @@ function changeSpeed(step) {
 
 function save() {
   localStorage.setItem(progressKey(book.id), JSON.stringify([index, book.words.length]));
+}
+
+// --- contents ---
+
+const drawerOpen = () => $("contents").classList.contains("open");
+
+function listChapters() {
+  $("no-chapters").hidden = book.chapters.length > 0;
+  $("chapter-jumps").hidden = !book.chapters.length;
+  $("page-count").textContent = "of " + book.pages.length;
+  $("page").value = "";
+  $("chapters").replaceChildren(...book.chapters.map((chapter) => {
+    const button = document.createElement("button");
+    button.textContent = chapter.title;
+    button.style.setProperty("--level", Math.min(chapter.level, 3));
+    button.addEventListener("click", () => leaveContents(() => jump(chapter.start)));
+    const item = document.createElement("li");
+    item.append(button);
+    return item;
+  }));
+}
+
+function showContents() {
+  pause();
+  $("contents").classList.add("open");
+  history.pushState({ contents: true }, ""); // the phone's back button closes the drawer
+  scrollToChapter();
+}
+
+function leaveContents(action) {
+  if (drawerOpen()) history.back();
+  action();
+}
+
+function scrollToChapter() {
+  const list = $("chapters");
+  const button = list.querySelector("[aria-current]");
+  if (button) list.scrollTop += button.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 3;
+}
+
+function drawPlace() {
+  const chapter = current(book.chapterStarts);
+  const page = Math.max(0, current(book.pages));
+  $("chapter-title").textContent = book.chapters[chapter]?.title ?? "";
+  $("chapter-label").textContent = `Chapter ${chapter + 1}/${book.chapters.length}`;
+  $("page-label").textContent = `Page ${page + 1}/${book.pages.length}`;
+  $("undo").hidden = beforeJump === null || beforeJump === index;
+  if (beforeJump !== null) $("undo").textContent = `Back to page ${Math.max(0, current(book.pages, beforeJump)) + 1}`;
+
+  const button = $("chapters").children[chapter]?.firstChild;
+  const marked = $("chapters").querySelector("[aria-current]");
+  if (button !== marked) {
+    marked?.removeAttribute("aria-current");
+    button?.setAttribute("aria-current", "true");
+    scrollToChapter();
+  }
 }
 
 // --- drawing ---
@@ -208,6 +312,7 @@ function draw() {
   $("status").textContent = `${wpm} wpm · ${index + 1} of ${book.words.length} · ${clock(left)} left`;
   $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
   $("play-icon").setAttribute("d", playing ? PAUSE : PLAY);
+  drawPlace();
   drawContext();
 }
 
@@ -235,7 +340,7 @@ function drawContext() {
   }
   const paragraph = book.paragraphs[index];
   const nodes = [];
-  let current;
+  let here;
   const end = Math.min(book.words.length, index + CONTEXT_WORDS);
   for (let i = Math.max(0, index - CONTEXT_WORDS); i < end; i++) {
     if (book.paragraphs[i] !== paragraph) continue;
@@ -244,12 +349,12 @@ function drawContext() {
     span.dataset.index = i;
     if (i === index) {
       span.className = "current";
-      current = span;
+      here = span;
     }
     nodes.push(span, " ");
   }
   context.replaceChildren(...nodes);
-  context.scrollTop = current.offsetTop - context.offsetTop - context.clientHeight / 2;
+  context.scrollTop = here.offsetTop - context.offsetTop - context.clientHeight / 2;
 }
 
 // --- events ---
@@ -262,7 +367,23 @@ $("previous").addEventListener("click", previousSentence);
 $("next").addEventListener("click", nextSentence);
 $("slower").addEventListener("click", () => changeSpeed(-WPM_STEP));
 $("faster").addEventListener("click", () => changeSpeed(WPM_STEP));
-$("position").addEventListener("input", (event) => seek(Number(event.target.value)));
+$("position").addEventListener("input", (event) => jump(Number(event.target.value)));
+$("next-chapter").addEventListener("click", nextChapter);
+$("previous-chapter").addEventListener("click", previousChapter);
+$("next-page").addEventListener("click", nextPage);
+$("previous-page").addEventListener("click", previousPage);
+$("show-contents").addEventListener("click", showContents);
+$("close").addEventListener("click", () => history.back());
+$("backdrop").addEventListener("click", () => history.back());
+$("undo").addEventListener("click", () => leaveContents(jumpBack));
+$("go").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const start = book.pages[Number($("page").value) - 1];
+  if (start === undefined) return $("page").select();
+  $("page").blur(); // puts the phone's keyboard away
+  $("page").value = "";
+  leaveContents(() => jump(start));
+});
 $("context").addEventListener("click", (event) => {
   if (event.target.dataset.index) seek(Number(event.target.dataset.index));
 });
@@ -276,17 +397,26 @@ $("file").addEventListener("change", (event) => {
     api("convert?name=" + encodeURIComponent(file.name), { method: "POST", body: file }));
 });
 
-addEventListener("popstate", () => { if (book) showLibrary(); });
+addEventListener("popstate", () => {
+  if (drawerOpen()) $("contents").classList.remove("open");
+  else if (book) showLibrary();
+});
 addEventListener("resize", () => { if (book) draw(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
 addEventListener("keydown", (event) => {
-  if (!book || event.target.matches("button, input")) return;
+  if (!book || drawerOpen() || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.matches("input") || (event.key === " " && event.target.matches("button"))) return;
   const action = {
     " ": toggle,
     ArrowLeft: previousSentence,
     ArrowRight: nextSentence,
     ArrowUp: () => changeSpeed(WPM_STEP),
     ArrowDown: () => changeSpeed(-WPM_STEP),
+    PageDown: nextPage,
+    PageUp: previousPage,
+    n: nextChapter,
+    p: previousChapter,
+    b: jumpBack,
   }[event.key];
   if (action) {
     event.preventDefault();

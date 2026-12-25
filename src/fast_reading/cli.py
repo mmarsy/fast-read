@@ -6,13 +6,13 @@ from pathlib import Path
 
 from fast_reading import menu
 from fast_reading.commands import COMMANDS, wpm_argument
-from fast_reading.convert import ConvertError, convert, convert_file
+from fast_reading.convert import ConvertError
+from fast_reading.document import load, load_file
 from fast_reading.library import Settings
 from fast_reading.playback import play
 from fast_reading.player import Player
 from fast_reading.terminal import Terminal
-from fast_reading.text import parse
-from fast_reading.view import HELP, clock
+from fast_reading.view import HELP, KEYS, clock
 
 EPILOG = f"""\
 Without a file, a menu opens with your library.
@@ -24,7 +24,8 @@ library commands (add -h for details):
   fastread serve           read your library on your phone
 
 keys:
-  {HELP}"""
+  {HELP}
+""" + "\n".join(f"  {keys:<10} {action}" for keys, action in KEYS)
 
 
 def positive(value: str) -> int:
@@ -70,25 +71,25 @@ def main(argv: list[str] | None = None) -> int:
     start = args.start or 1
     try:
         if args.file not in (None, "-"):
-            text = convert_file(Path(args.file))
+            document = load_file(Path(args.file))
         elif typing or sys.stdin is None:
             parser.error("give a file to read, or pipe text in")
         else:
-            text = convert(sys.stdin.buffer.read())
+            document = load(sys.stdin.buffer.read())
     except OSError as error:
         parser.error(f"cannot read {args.file}: {error.strerror}")
     except ConvertError as error:
         parser.error(f"cannot read {args.file or 'the input'}: {error}")
 
-    words = parse(text)
-    if not words:
+    total = len(document.words)
+    if not total:
         parser.error("there is no text to read")
-    if start > len(words):
-        parser.error(f"--start {start} is past the end ({len(words)} words)")
+    if start > total:
+        parser.error(f"--start {start} is past the end ({total} words)")
     if not sys.stdout.isatty():
         parser.error("output must be a terminal")
 
-    player = Player(words, speed, start - 1)
+    player = Player(document, speed, start - 1)
     try:
         with Terminal() as terminal:
             play(player, terminal)

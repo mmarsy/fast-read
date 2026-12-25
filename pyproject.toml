@@ -9,7 +9,7 @@ description = "Speed-read text in the terminal, one word at a time"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "pypdfium2>=4.30",  # PDF text
+    "pypdfium2>=5",  # PDF text
     "segno>=1.6",  # QR code for opening the reader on a phone
 ]
 
