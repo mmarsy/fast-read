@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const MIN_WPM = 50, MAX_WPM = 1500, WPM_STEP = 25;
 const CONTEXT_WORDS = 150;
 const NEAR = 5; // words into a chapter or page where "previous" means the one before it
+// After play or a jump, reading starts at this share of the speed and gets up to full speed.
+const RAMP_START = 0.5, RAMP_MS = 3000;
 const PLAY = "M8 5l11 7-11 7z", PAUSE = "M8 5v14M16 5v14";
 
 // The key stays in the address after "#", which browsers don't send to the server,
@@ -20,13 +22,14 @@ if (Number(link.get("wpm"))) {
 }
 
 let books = [];
-let book = null; // the open document, plus its id and elapsed weights
+let book = null; // the open document, plus its id and reading times
 let index = 0;
 let wpm = Number(localStorage.getItem("wpm")) || 300;
 let playing = false;
 let beforeJump = null; // where "Back to page …" returns to
 let landed = null; // where the last jump ended
 let due = 0; // when the next word should appear
+let ramp = 0; // milliseconds read since playing started or the last jump
 let request = 0; // the latest book request; older answers are ignored
 let wakeLock = null;
 
@@ -106,8 +109,12 @@ async function open(id, title, load) {
 
   book = loaded;
   book.id = id;
-  book.elapsed = [0]; // elapsed[i] is the total weight of the words before i
-  for (const weight of book.weights) book.elapsed.push(book.elapsed.at(-1) + weight);
+  // Time per word, in words at the chosen speed. Longer times for long words are
+  // balanced by shorter ones for the rest; pauses between sentences come on top.
+  const scale = book.words.length / book.weights.reduce((sum, weight) => sum + weight, 0);
+  book.times = book.weights.map((weight, i) => weight * scale + book.pauses[i]);
+  book.elapsed = [0]; // before each word
+  for (const time of book.times) book.elapsed.push(book.elapsed.at(-1) + time);
   const [saved] = JSON.parse(localStorage.getItem(progressKey(id)) || "[0]");
   index = Math.min(saved, book.words.length - 1);
 
@@ -124,13 +131,19 @@ async function open(id, title, load) {
 
 // --- playback ---
 
-// Scaled so the pauses don't make the text slower than the chosen speed overall.
-const milliseconds = (weight) => weight * book.words.length / book.elapsed.at(-1) * 60000 / wpm;
+const milliseconds = (words) => words * 60000 / wpm;
+
+/** How long the current word stays on screen. */
+function delay() {
+  const speed = RAMP_START + (1 - RAMP_START) * Math.min(1, ramp / RAMP_MS);
+  return milliseconds(book.times[index]) / speed;
+}
 
 function play() {
   if (index === book.words.length - 1) index = 0;
   playing = true;
-  due = performance.now() + milliseconds(book.weights[index]);
+  ramp = 0;
+  due = performance.now() + delay();
   draw();
   requestAnimationFrame(tick);
   // Browsers only offer this over HTTPS or on localhost.
@@ -152,10 +165,11 @@ function tick(now) {
   if (!playing) return;
   if (now >= due) {
     if (index === book.words.length - 1) return pause();
+    ramp += delay();
     index++;
     // Count from when the word was due, so late frames don't add up.
-    due += milliseconds(book.weights[index]);
-    if (now > due) due = now + milliseconds(book.weights[index]);
+    due += delay();
+    if (now > due) due = now + delay();
     if (index % 25 === 0) save();
     draw();
   }
@@ -164,7 +178,8 @@ function tick(now) {
 
 function seek(to) {
   index = Math.max(0, Math.min(to, book.words.length - 1));
-  due = performance.now() + milliseconds(book.weights[index]);
+  ramp = 0;
+  due = performance.now() + delay();
   save();
   draw();
 }

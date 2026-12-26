@@ -44,8 +44,10 @@ def test_sentences():
 
 
 def test_pauses_grow_with_punctuation():
-    plain, comma, stop, _, last = (w.weight for w in parse("aa bb, cc. Dd ee."))
-    assert plain < comma < stop < last
+    words = parse("aa bb, cc. Dd ee.\n\nFf")
+    plain, comma, stop, _, paragraph, last = (w.weight + w.pause for w in words)
+    assert plain < comma < stop < paragraph == last
+    assert [w.pause > 0 for w in words] == [False, False, True, False, True, True]
 
 
 @pytest.mark.parametrize(

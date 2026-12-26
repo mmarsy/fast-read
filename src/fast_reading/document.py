@@ -4,7 +4,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from fast_reading.convert import Bookmark, Source, convert, convert_file
+from fast_reading.convert import convert, convert_file
+from fast_reading.source import Bookmark, Source
 from fast_reading.text import Word, parse_marked
 
 PAGE_WORDS = 300  # for documents without pages of their own

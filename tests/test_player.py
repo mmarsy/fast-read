@@ -2,7 +2,7 @@ import pytest
 
 from fast_reading.document import Chapter, Document, from_text
 from fast_reading.player import MAX_WPM, MIN_WPM, Player
-from fast_reading.text import parse
+from fast_reading.text import PARAGRAPH_PAUSE, SENTENCE_PAUSE, parse
 
 TEXT = "One two three four. Five six seven eight, nine. Ten eleven."
 
@@ -12,15 +12,55 @@ def player():
     return Player(from_text(TEXT), 300)
 
 
-def test_whole_text_takes_as_long_as_the_wpm_says(player):
-    expected = len(player.words) / 300 * 60
-    assert player.remaining == pytest.approx(expected)
+def read_to_the_end(player):
     player.handle(" ")
+    delays = []
     while player.playing:
+        delays.append(player.delay)
         player.advance()
+    return delays
+
+
+def test_words_run_at_the_chosen_speed_plus_pauses():
+    player = Player(from_text("Extraordinarily long words, and short ones. " * 100), 300)
+    expected = (600 + 99 * SENTENCE_PAUSE + PARAGRAPH_PAUSE) / 300 * 60
+    assert player.remaining == pytest.approx(expected)
+    delays = read_to_the_end(player)
     assert player.finished and player.remaining == 0
-    assert player.words_read == len(player.words)
-    assert player.seconds_read == pytest.approx(expected)
+    assert player.words_read == 600 and player.seconds_read == pytest.approx(sum(delays))
+    # Starting at half the speed and catching up over 3 seconds costs about 0.9 seconds.
+    assert player.seconds_read - expected == pytest.approx(3 * (1 - 0.75), abs=0.2)
+
+
+def test_pause_at_the_end_of_a_sentence():
+    player = Player(from_text("One two. Six ten. " * 50), 300)
+    delays = read_to_the_end(player)[-10:-2]
+    assert delays[1] == pytest.approx(delays[0] * (1 + SENTENCE_PAUSE))
+    assert delays[0] == pytest.approx(0.2)
+
+
+def test_ramp_up():
+    player = Player(from_text("word " * 100), 300)
+    delays = read_to_the_end(player)[:-1]
+    assert delays[0] == pytest.approx(0.4)
+    assert all(a >= b for a, b in zip(delays, delays[1:]))
+    assert delays[20] == pytest.approx(0.2) and sum(delays[:9]) < 3
+
+
+@pytest.mark.parametrize("keys", ["  ", "b", ["left"], ["page down"]])
+def test_ramp_starts_again_after_a_break_or_jump(keys):
+    player = Player(from_text("One two three. " * 300), 300)
+    player.jump(300)
+    player.handle(" ")
+    for _ in range(30):
+        player.advance()
+    full = player.delay
+    player.handle("up")
+    assert player.delay < full  # changing speed doesn't start over
+    player.handle("down")
+    for key in keys:
+        player.handle(key)
+    assert player._ramp == 0
 
 
 def test_space_replays_after_the_end(player):

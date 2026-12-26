@@ -1,5 +1,6 @@
-from fast_reading.convert import MARK, Bookmark, Mark, Source
 from fast_reading.document import PAGE_WORDS, build, from_text
+from fast_reading.source import Bookmark, Mark, Source
+from fast_reading.text import MARK
 
 
 def titles(document):

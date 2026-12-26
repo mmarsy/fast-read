@@ -60,8 +60,12 @@ sidebar shows the chapters, where you are, and (from 22 lines) these keys.
 
 The last speed you used is remembered for next time.
 
-Long words and the ends of sentences stay on screen longer. The other words are
-shortened to match, so the text as a whole runs at the speed you set.
+Reading starts at half the speed you set and gets up to full speed within three seconds,
+each time you press play or jump. There is a pause of two words at the end of a sentence,
+and of three at the end of a paragraph. Pauses come on top of the speed you set, so a text
+takes a little longer than its length divided by the speed; the time left includes them.
+
+Footnotes are left out, along with the numbers or stars that refer to them.
 
 Windows PowerShell 5.1 replaces letters such as "ł" with "?" when piping. Pass the
 file name instead.
@@ -128,7 +132,7 @@ curl -H "Authorization: Bearer KEY" http://COMPUTER:8765/api/books
 | `POST /api/convert?name=x.pdf` | the same, for the file sent as the request body (up to 100 MB) |
 
 A converted book has a `title` and parallel lists with one entry per word: `words`,
-`weights` (relative display time), `focus` (index of the highlighted letter) and
+`weights` (relative display time), `pauses` (extra time after a word, in words), `focus` (index of the highlighted letter) and
 `paragraphs` (paragraph number). `sentences` lists the word indexes where sentences
 start, `pages` lists where pages start, and `chapters` has the `title`, `level` (0 is the
 top) and `start` of each chapter. Errors come back as `{"error": "..."}`.
@@ -141,6 +145,10 @@ top) and `start` of each chapter. Errors come back as `{"error": "..."}`.
   have none.
 - PDFs keep their own pages, counted from the first page of the file, so the numbers can
   differ from the printed ones. Other files are split into pages of about 300 words.
+- Footnotes are recognised by their links, labels, or a marker such as `[1]` or `*` that
+  matches one in the text. In PDFs they are small print at the foot of the page. A note
+  that runs on to another page or paragraph may be left in part, and so are the source
+  numbers in scientific papers, such as [13].
 - PDFs don't mark paragraphs, so these are worked out from line lengths. Page numbers and
   repeated headers are removed. Tables and formulas come out jumbled.
 

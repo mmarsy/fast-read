@@ -13,9 +13,9 @@ from pathlib import Path
 from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
-from fast_reading.convert import ConvertError
 from fast_reading.document import Document, load, load_file
 from fast_reading.library import Book, scan
+from fast_reading.source import ConvertError
 from fast_reading.text import focus_index
 
 MAX_UPLOAD = 100 * 1024 * 1024
@@ -41,6 +41,7 @@ def playable(title: str, document: Document) -> dict:
         "title": title,
         "words": [w.text for w in words],
         "weights": [round(w.weight, 2) for w in words],
+        "pauses": [w.pause for w in words],
         "focus": [focus_index(w.text) for w in words],
         "paragraphs": [w.paragraph for w in words],
         "sentences": [i for i, w in enumerate(words) if w.starts_sentence],

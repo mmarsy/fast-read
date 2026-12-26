@@ -6,11 +6,11 @@ from pathlib import Path
 
 from fast_reading import menu
 from fast_reading.commands import COMMANDS, wpm_argument
-from fast_reading.convert import ConvertError
 from fast_reading.document import load, load_file
 from fast_reading.library import Settings
 from fast_reading.playback import play
 from fast_reading.player import Player
+from fast_reading.source import ConvertError
 from fast_reading.terminal import Terminal
 from fast_reading.view import HELP, KEYS, clock
 

@@ -50,7 +50,7 @@ def test_read_a_book(call):
     assert book["words"] == ["One", "two.", "Three!"]
     assert book["sentences"] == [0, 2]
     assert book["pages"] == [0] and book["chapters"] == []
-    assert len(book["weights"]) == len(book["focus"]) == len(book["paragraphs"]) == 3
+    assert len(book["weights"]) == len(book["pauses"]) == len(book["focus"]) == len(book["paragraphs"]) == 3
 
 
 def test_edited_book_is_reloaded(call, folder):

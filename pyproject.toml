@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "fpdf2"]
 
 [project.scripts]
 fastread = "fast_reading.cli:main"

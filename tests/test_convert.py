@@ -3,9 +3,9 @@ import zipfile
 
 import pytest
 
-from fast_reading import convert as converter
-from fast_reading.convert import ConvertError
+from fast_reading import convert as converter, pdf_text
 from fast_reading.document import load
+from fast_reading.source import ConvertError
 from fast_reading.text import MARK, parse, parse_marked
 
 
@@ -14,7 +14,7 @@ def convert(data, name=""):
 
 
 def join_pages(pages):
-    text = converter.join_pages(pages)
+    text = pdf_text.join_pages(pages)
     assert text.count(MARK) == len(pages)
     return text.replace(MARK, "")
 
@@ -197,7 +197,7 @@ def test_docx_headings():
 
 
 def test_pages_keep_their_numbers():
-    text = converter.join_pages(["one won-", "", "derful two.", ""])
+    text = pdf_text.join_pages(["one won-", "", "derful two.", ""])
     words, starts = parse_marked(text)
     assert [w.text for w in words] == ["one", "wonderful", "two."]
     assert starts == [0, 1, 1, 3]

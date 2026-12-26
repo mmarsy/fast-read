@@ -4,11 +4,11 @@ import unicodedata
 from pathlib import Path
 
 from fast_reading.commands import link_folder, serve
-from fast_reading.convert import ConvertError
 from fast_reading.document import load_file
 from fast_reading.library import Book, Settings, scan
 from fast_reading.playback import IDLE, play
 from fast_reading.player import Player, change_wpm
+from fast_reading.source import ConvertError
 from fast_reading.terminal import Terminal
 from fast_reading.view import BOLD, DIM, FOCUS, RESET
 

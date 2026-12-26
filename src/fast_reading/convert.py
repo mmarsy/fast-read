@@ -1,220 +1,28 @@
-"""Convert documents to plain text, with blank lines between paragraphs.
-
-Where a page or chapter begins, the text contains a MARK, described by the entry at the
-same place in `Source.marks`.
-"""
+"""Convert documents to plain text."""
 
 import io
 import posixpath
 import re
-import threading
 import zipfile
-from collections import Counter
-from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path, PurePath
-from typing import NamedTuple
 from urllib.parse import unquote, urldefrag
 from xml.etree import ElementTree
 
-import pypdfium2 as pdfium
-
+from fast_reading import html_text, pdf_text
+from fast_reading.notes import drop_notes
+from fast_reading.source import ConvertError, Mark, Source
 from fast_reading.text import MARK, decode, strip_markdown
 
 
-@dataclass
-class Mark:
-    kind: str  # "page", "heading", or "contents" for an entry in the book's own contents
-    title: str = ""
-    level: int = 0
+def _html(data: bytes) -> Source:
+    root = html_text.parse(decode(data))
+    source = html_text.to_source(root, removed=html_text.find_notes({"": root}))
+    source.text = drop_notes(source.text)
+    return source
 
 
-class Bookmark(NamedTuple):
-    title: str
-    level: int
-    page: int
-
-
-@dataclass
-class Source:
-    text: str
-    marks: list[Mark] = field(default_factory=list)
-    bookmarks: list[Bookmark] = field(default_factory=list)
-
-
-class ConvertError(Exception):
-    """The document can't be read; the message is meant for the user."""
-
-
-# --- PDF ---------------------------------------------------------------------
-
-_pdfium_lock = threading.Lock()  # PDFium is not thread-safe
-
-
-def _pdf(data: bytes) -> Source:
-    with _pdfium_lock:
-        try:
-            document = pdfium.PdfDocument(data)
-        except pdfium.PdfiumError as error:
-            if "password" in str(error).lower():
-                raise ConvertError("this PDF is password-protected") from error
-            raise ConvertError("this PDF is damaged") from error
-        try:
-            pages = [_pdf_page(page) for page in document]
-            bookmarks = _pdf_bookmarks(document)
-        finally:
-            document.close()
-    text = join_pages(pages)
-    if not text.replace(MARK, "").strip():
-        raise ConvertError("this PDF has no text; it is probably a scan and needs OCR first")
-    return Source(text, [Mark("page") for _ in pages], bookmarks)
-
-
-def _pdf_bookmarks(document: pdfium.PdfDocument) -> list[Bookmark]:
-    bookmarks = []
-    for item in document.get_toc():
-        destination = item.get_dest()
-        page = destination.get_index() if destination else None
-        if page is not None:
-            bookmarks.append(Bookmark(item.get_title(), item.level, page))
-    return bookmarks
-
-
-def _pdf_page(page: pdfium.PdfPage) -> str:
-    text_page = page.get_textpage()
-    try:
-        return text_page.get_text_bounded().replace(MARK, "")
-    finally:
-        text_page.close()
-        page.close()
-
-
-def join_pages(pages: list[str]) -> str:
-    """Rebuild running text from the visual lines, with a MARK where each page begins."""
-    split = [[s for line in page.splitlines() if (s := line.strip())] for page in pages]
-    lines = []
-    begun = ""  # marks of pages that begin at the next line; several if some are empty
-    for page in _without_headers(split):
-        begun += MARK
-        for line in page:
-            lines.append(begun + line)
-            begun = ""
-    if not lines:
-        return begun
-
-    # PDFs don't mark paragraphs. A line that stops well short of the margin ends one,
-    # if the sentence ended too or if it is short enough to be a heading.
-    full = sorted(map(len, lines))[len(lines) * 3 // 4]
-    result = []
-    for line, following in zip(lines, [*lines[1:], ""]):
-        result.append(line)
-        sentence_ended = re.search(r"[.!?…:][\"'”’»)\]]*$", line)
-        heading = len(line) < 0.6 * full and not following.lstrip(MARK)[:1].islower() and line[-1] not in ",;-\x02\ufffe"
-        result.append("\n\n" if (sentence_ended and len(line) < 0.85 * full) or heading else "\n")
-    text = "".join(result) + begun
-
-    text = re.sub(r"[\x02\ufffe\u00ad]\s*", "", text)  # PDFium's mark for a line-break hyphen
-    text = re.sub(rf"(?<=[^\W\d_])[-‐]\n(?={MARK}*([^\W\d_]))",
-                  lambda m: "" if m[1].islower() else "-", text)
-    return re.sub(r"(?:[ \t]*\.){4,}", " ", text)  # dot leaders in tables of contents
-
-
-def _without_headers(pages: list[list[str]]) -> list[list[str]]:
-    """Drop page numbers and running headers: edge lines that recur across pages."""
-    def key(line: str) -> str:
-        return re.sub(r"\d+", "#", line)
-
-    tops = Counter(key(page[0]) for page in pages if page)
-    bottoms = Counter(key(page[-1]) for page in pages if page)
-    result = []
-    for page in pages:
-        if page and bottoms[key(page[-1])] >= 3:
-            page = page[:-1]
-        if page and tops[key(page[0])] >= 3:
-            page = page[1:]
-        result.append(page)
-    return result
-
-
-# --- HTML and EPUB -----------------------------------------------------------
-
-_BLOCKS = {
-    "address", "article", "aside", "blockquote", "body", "dd", "div", "dl", "dt",
-    "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
-    "li", "main", "nav", "ol", "p", "pre", "section", "table", "tr", "ul",
-}  # fmt: skip
-_HIDDEN = {"script", "style", "title", "template"}
-
-
-class _HtmlText(HTMLParser):
-    """Text with marks at headings and at the elements whose ids are in `anchors`."""
-
-    def __init__(self, anchors: dict[str, list[Mark]] | None = None) -> None:
-        super().__init__()
-        self.anchors = anchors or {}
-        self.parts: list[str] = []
-        self.marks: list[Mark] = []
-        self.heading: Mark | None = None  # while inside one, to collect its title
-        self.hidden = 0
-
-    def handle_starttag(self, tag: str, attrs: list) -> None:
-        self.hidden += tag in _HIDDEN
-        self._space(tag)
-        self._mark(attrs)
-        if tag in ("h1", "h2", "h3"):
-            self.heading = Mark("heading", "", int(tag[1]))
-            self._add(self.heading)
-
-    def handle_startendtag(self, tag: str, attrs: list) -> None:
-        self._space(tag)  # <title/> in XHTML hides nothing
-        self._mark(attrs)
-
-    def _mark(self, attrs: list) -> None:
-        for name, value in attrs:
-            if name in ("id", "name"):
-                for mark in self.anchors.pop(value, []):
-                    self._add(mark)
-
-    def _add(self, mark: Mark) -> None:
-        self.marks.append(mark)
-        self.parts.append(MARK)
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in _HIDDEN:
-            self.hidden = max(0, self.hidden - 1)
-        if tag in ("h1", "h2", "h3"):
-            self.heading = None
-        self._space(tag)
-
-    def _space(self, tag: str) -> None:
-        if tag in _BLOCKS:
-            self.parts.append("\n\n")
-        elif tag in ("br", "td", "th"):
-            self.parts.append(" ")
-            if self.heading:
-                self.heading.title += " "
-
-    def handle_data(self, data: str) -> None:
-        if not self.hidden:
-            text = re.sub(r"\s+", " ", data)
-            self.parts.append(text)
-            if self.heading:
-                self.heading.title += text
-
-
-def _html(data: bytes, contents: dict[str, list[Mark]] | None = None) -> Source:
-    """`contents` has the marks to place at elements by their id, or at the top for ""."""
-    html = decode(data)
-    anchors: dict[str, list[Mark]] = {"": []}
-    ids = set(re.findall(r"""\b(?:id|name)\s*=\s*["']([^"']+)["']""", html))
-    for name, marks in (contents or {}).items():
-        anchors.setdefault(name if name in ids else "", []).extend(marks)
-    top = anchors.pop("")
-    parser = _HtmlText(anchors)
-    parser.feed(html)
-    parser.close()
-    return Source(MARK * len(top) + "".join(parser.parts), top + parser.marks)
-
+# --- EPUB --------------------------------------------------------------------
 
 class _EpubNavigation(HTMLParser):
     """The entries of an EPUB 3 navigation page, as (link, mark) pairs."""
@@ -319,8 +127,11 @@ def _epub(data: bytes) -> Source:
             if encrypted.intersection(chapters):
                 raise ConvertError("this EPUB is copy-protected (DRM)")
         contents = _epub_contents(book, package, folder)
-        parts = [_html(book.read(name), contents.pop(name, None)) for name in chapters if name in names]
-        return Source("\n\n".join(p.text for p in parts), [mark for p in parts for mark in p.marks])
+        pages = {name: html_text.parse(decode(book.read(name))) for name in chapters if name in names}
+    notes = html_text.find_notes(pages)
+    parts = [html_text.to_source(root, contents.get(name), notes) for name, root in pages.items()]
+    text = "\n\n".join(part.text for part in parts)
+    return Source(drop_notes(text), [mark for part in parts for mark in part.marks])
 
 
 # --- DOCX --------------------------------------------------------------------
@@ -374,7 +185,7 @@ def _docx(data: bytes) -> Source:
     with zipfile.ZipFile(io.BytesIO(data)) as document:
         levels = _docx_levels(document)
         visit(ElementTree.fromstring(document.read("word/document.xml")), None)
-    return Source("".join(parts), marks)
+    return Source(drop_notes("".join(parts)), marks)
 
 
 # -----------------------------------------------------------------------------
@@ -383,7 +194,8 @@ def _markdown(data: bytes) -> Source:
     lines = []
     marks = []
     fence = ""
-    for line in decode(data).splitlines():
+    text = re.sub(r"^\[\^[^\]]+\]:.*(\n+(?: {2,}|\t).*)*", "", decode(data), flags=re.M)  # footnotes
+    for line in re.sub(r"\[\^[^\]]+\]", "", text).splitlines():
         if match := re.match(r"\s*(```|~~~)", line):
             fence = "" if fence == match[1] else fence or match[1]
         elif not fence and (match := re.match(r" {0,3}(#{1,6})\s+(.*?)\s*#*\s*$", line)):
@@ -394,11 +206,11 @@ def _markdown(data: bytes) -> Source:
 
 
 def _plain(data: bytes) -> Source:
-    return Source(decode(data))
+    return Source(drop_notes(decode(data)))
 
 
 _CONVERTERS = {
-    ".pdf": _pdf,
+    ".pdf": pdf_text.convert,
     ".epub": _epub,
     ".docx": _docx,
     ".html": _html,

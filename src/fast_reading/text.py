@@ -12,6 +12,7 @@ MARK = "\ufdd0"
 
 MAX_WORD = 24  # longer tokens (URLs, mostly) are shown in pieces
 LONG_WORD = 8
+SENTENCE_PAUSE, PARAGRAPH_PAUSE = 2.0, 3.0  # in words, so shorter when reading faster
 
 # Dots after these don't end a sentence.
 ABBREVIATIONS = {
@@ -27,6 +28,7 @@ _OPENERS = "\"'“„‘«([*_"
 class Word:
     text: str
     weight: float  # display time relative to a plain short word
+    pause: float  # extra time afterwards, in words
     paragraph: int
     starts_sentence: bool
 
@@ -94,12 +96,8 @@ def _ends_sentence(token: str, following: str | None) -> bool:
     return not (core.endswith(".") and (is_initial or stem.lower() in ABBREVIATIONS))
 
 
-def _weight(token: str, ends_sentence: bool, ends_paragraph: bool) -> float:
+def _weight(token: str) -> float:
     weight = 1.0 + 0.05 * max(0, len(token) - LONG_WORD)
-    if ends_paragraph:
-        return weight + 1.5
-    if ends_sentence:
-        return weight + 1.0
     if token.rstrip(_CLOSERS).endswith((",", ";", ":", "—", "–", "-")):
         return weight + 0.5
     return weight
@@ -121,8 +119,8 @@ def parse_marked(text: str) -> tuple[list[Word], list[int]]:
         starts = True
         for token, following in zip(tokens, [*tokens[1:], None]):
             ends = _ends_sentence(token, following)
-            weight = _weight(token, ends, following is None)
-            words.append(Word(token, weight, number, starts))
+            pause = PARAGRAPH_PAUSE if following is None else SENTENCE_PAUSE if ends else 0.0
+            words.append(Word(token, _weight(token), pause, number, starts))
             starts = ends
         number += bool(tokens)
     return words, marks
